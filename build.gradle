@@ -1,0 +1,63 @@
+plugins {
+    id 'java'
+
+    id "org.embulk.embulk-plugins" version "0.7.0"
+}
+
+group = 'org.embulk.output'
+version = '0.1.0-SNAPSHOT'
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(11)
+    }
+
+    withJavadocJar()
+    withSourcesJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    compileClasspath.resolutionStrategy.activateDependencyLocking()
+    runtimeClasspath.resolutionStrategy.activateDependencyLocking()
+}
+
+ext {
+    hadoopVersion = '3.4.0'
+}
+
+dependencies {
+    // Embulk SPI
+    compileOnly 'org.embulk:embulk-spi:0.11'
+
+    implementation "org.embulk:embulk-util-config:0.5.0"
+
+    // DuckDB JDBC
+    implementation 'org.duckdb:duckdb_jdbc:1.0.0'
+
+    // Parquet + Avro
+    implementation "org.apache.hadoop:hadoop-common:$hadoopVersion"
+    // Needed for Parquet reader builder classes that depend on MR APIs
+    implementation "org.apache.hadoop:hadoop-mapreduce-client-core:$hadoopVersion"
+    implementation "org.apache.parquet:parquet-avro:1.15.2"
+    
+    // Logging
+    implementation 'org.slf4j:slf4j-api:2.0.13'
+
+    testImplementation "junit:junit:4.13.2"
+}
+
+embulkPlugin {
+    mainClass = "org.embulk.output.ducklake.DucklakeOutputPlugin"
+    category = "output"
+    type = "ducklake"
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(11)
+    }
+}
