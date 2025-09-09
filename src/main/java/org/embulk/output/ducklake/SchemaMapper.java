@@ -63,24 +63,54 @@ class SchemaMapper {
         return adds;
     }
 
-    static String toSelectColumnsSql(org.embulk.spi.Schema embulkSchema, List<String> tableColumns) {
-        // Order by table columns; if not in file, use NULL
+    static String toSelectColumnsSqlWithCasts(org.embulk.spi.Schema embulkSchema, List<org.embulk.output.ducklake.DucklakeConnector.TableColumn> tableColumns) {
         Map<String, Column> byName = new HashMap<>();
         for (Column c : embulkSchema.getColumns()) {
             byName.put(c.getName(), c);
         }
         StringBuilder sb = new StringBuilder();
         boolean first = true;
-        for (String col : tableColumns) {
+        for (org.embulk.output.ducklake.DucklakeConnector.TableColumn tc : tableColumns) {
             if (!first) sb.append(", ");
             first = false;
-            if (byName.containsKey(col)) {
-                sb.append('"').append(col).append('"');
+            String name = tc.name;
+            String targetType = normalizeDuckType(tc.type);
+            if (byName.containsKey(name)) {
+                // Safe cast for non-text types to avoid failures on bad values
+                if (isTextualType(targetType)) {
+                    sb.append('"').append(name).append('"');
+                } else {
+                    sb.append("TRY_CAST(\"").append(name).append("\" AS ").append(targetType).append(")");
+                }
             } else {
                 sb.append("NULL");
             }
         }
         return sb.toString();
+    }
+
+    private static boolean isTextualType(String duckType) {
+        String t = duckType.toUpperCase();
+        return t.contains("CHAR") || t.equals("VARCHAR") || t.equals("TEXT");
+    }
+
+    private static String normalizeDuckType(String type) {
+        if (type == null || type.isEmpty()) return "VARCHAR";
+        String t = type.toUpperCase();
+        // Basic normalization for common synonyms
+        if (t.startsWith("INT")) return "BIGINT"; // prefer BIGINT for safety
+        if (t.equals("DOUBLE")) return "DOUBLE";
+        if (t.equals("FLOAT")) return "DOUBLE";
+        if (t.equals("DECIMAL")) return "DECIMAL";
+        if (t.contains("TIMESTAMP")) return "TIMESTAMP";
+        if (t.equals("DATE")) return "DATE";
+        if (t.equals("BOOLEAN")) return "BOOLEAN";
+        if (t.equals("JSON")) return "JSON";
+        if (t.equals("BIGINT")) return "BIGINT";
+        if (t.equals("UBIGINT")) return "UBIGINT";
+        if (t.equals("SMALLINT")) return "SMALLINT";
+        if (t.equals("VARCHAR") || t.equals("TEXT") || t.contains("CHAR")) return "VARCHAR";
+        return t;
     }
 
     private static String toDucklakeSqlType(Column c) {
@@ -107,4 +137,3 @@ class SchemaMapper {
         return Schema.createUnion(types);
     }
 }
-

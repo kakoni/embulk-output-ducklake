@@ -49,7 +49,7 @@ public class DucklakeOutputPlugin implements OutputPlugin {
 
         @Config("meta_schema")
         @ConfigDefault("null")
-        String getMetaSchema();
+        java.util.Optional<String> getMetaSchema();
 
         @Config("storage_type")
         @ConfigDefault("\"local\"")
@@ -57,23 +57,15 @@ public class DucklakeOutputPlugin implements OutputPlugin {
 
         @Config("public_key")
         @ConfigDefault("null")
-        String getPublicKey();
+        java.util.Optional<String> getPublicKey();
 
         @Config("secret_key")
         @ConfigDefault("null")
-        String getSecretKey();
+        java.util.Optional<String> getSecretKey();
 
         @Config("region")
         @ConfigDefault("null")
-        String getRegion();
-
-        @Config("default_target_schema")
-        @ConfigDefault("null")
-        String getDefaultTargetSchema();
-
-        @Config("target_schema_prefix")
-        @ConfigDefault("null")
-        String getTargetSchemaPrefix();
+        java.util.Optional<String> getRegion();
 
         @Config("temp_file_dir")
         @ConfigDefault("\"temp_files/\"")
@@ -111,13 +103,21 @@ public class DucklakeOutputPlugin implements OutputPlugin {
         @Config("progress_log_interval")
         @ConfigDefault("10000")
         int getProgressLogInterval();
+
+        // Explicit target naming
+        @Config("target_schema")
+        @ConfigDefault("null")
+        java.util.Optional<String> getTargetSchema();
+
+        @Config("target_table")
+        String getTargetTable();
+
     }
 
     @Override
     public ConfigDiff transaction(ConfigSource config, Schema schema, int taskCount, Control control) {
         final PluginTask task = CONFIG_MAPPER.map(config, PluginTask.class);
         validate(task);
-        final TaskSource taskSource = config.loadConfig(PluginTask.class).dump();
         control.run(task.toTaskSource());
         return CONFIG_MAPPER_FACTORY.newConfigDiff();
     }
@@ -150,13 +150,15 @@ public class DucklakeOutputPlugin implements OutputPlugin {
         if (task.getDataPath() == null || task.getDataPath().isEmpty()) {
             throw new IllegalArgumentException("data_path is required");
         }
-        if ((task.getPublicKey() != null && task.getSecretKey() == null)
-                || (task.getPublicKey() == null && task.getSecretKey() != null)) {
+        if (task.getTargetTable() == null || task.getTargetTable().isEmpty()) {
+            throw new IllegalArgumentException("target_table is required");
+        }
+        if (task.getPublicKey().isPresent() ^ task.getSecretKey().isPresent()) {
             throw new IllegalArgumentException("public_key and secret_key must be set together");
         }
         if ("S3".equalsIgnoreCase(task.getStorageType())
-                && task.getPublicKey() != null
-                && (task.getRegion() == null || task.getRegion().isEmpty())) {
+                && task.getPublicKey().isPresent()
+                && !task.getRegion().isPresent()) {
             throw new IllegalArgumentException("region is required for S3 when credentials are provided");
         }
     }

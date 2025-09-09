@@ -36,18 +36,26 @@ dependencies {
     implementation "org.embulk:embulk-util-config:0.5.0"
 
     // DuckDB JDBC
-    implementation 'org.duckdb:duckdb_jdbc:1.0.0'
+    implementation "org.duckdb:duckdb_jdbc:1.3.2.1"
 
     // Parquet + Avro
     implementation "org.apache.hadoop:hadoop-common:$hadoopVersion"
     // Needed for Parquet reader builder classes that depend on MR APIs
     implementation "org.apache.hadoop:hadoop-mapreduce-client-core:$hadoopVersion"
     implementation "org.apache.parquet:parquet-avro:1.15.2"
+    implementation "org.xerial.snappy:snappy-java:1.1.10.5"
     
     // Logging
     implementation 'org.slf4j:slf4j-api:2.0.13'
 
     testImplementation "junit:junit:4.13.2"
+}
+
+// Copy runtime dependency JARs next to the plugin JAR so Embulk (-L) can load them.
+tasks.register('copyPluginRuntimeLibs', Copy) {
+    dependsOn tasks.named('jar')
+    from configurations.runtimeClasspath
+    into "$buildDir/libs"
 }
 
 embulkPlugin {
@@ -56,8 +64,10 @@ embulkPlugin {
     type = "ducklake"
 }
 
-java {
-    toolchain {
-        languageVersion = JavaLanguageVersion.of(11)
-    }
+gem {
+    authors = [ "Karri Niemelä" ]
+    email = [ "kakoni@gmail.com" ]
+    summary = "ducklake output plugin for Embulk"
+    homepage = "https://github.com/kakoni/embulk-output-parquet"
+    licenses = [ "MIT" ]
 }

@@ -26,6 +26,14 @@ class DucklakeConnector {
 
     void connect() {
         try {
+            try {
+                Class.forName("org.duckdb.DuckDBDriver");
+            } catch (ClassNotFoundException cnfe) {
+                throw new RuntimeException(
+                    "DuckDB JDBC driver not found. Ensure org.duckdb:duckdb_jdbc is on the runtime classpath of the Embulk plugin.",
+                    cnfe
+                );
+            }
             this.conn = DriverManager.getConnection("jdbc:duckdb:");
             try (Statement st = conn.createStatement()) {
                 st.execute("INSTALL ducklake;");
@@ -44,9 +52,7 @@ class DucklakeConnector {
                 } else {
                     StringJoiner params = new StringJoiner(", ");
                     params.add("DATA_PATH '" + task.getDataPath() + "'");
-                    if (task.getMetaSchema() != null) {
-                        params.add("META_SCHEMA '" + task.getMetaSchema() + "'");
-                    }
+                    task.getMetaSchema().ifPresent(ms -> params.add("META_SCHEMA '" + ms + "'"));
                     attach = String.format(Locale.ROOT,
                             "ATTACH 'ducklake:%s:%s' AS %s (%s);",
                             task.getCatalogType(), task.getCatalogUrl(), catalogName, params);
@@ -54,15 +60,15 @@ class DucklakeConnector {
                 st.execute(attach);
 
                 // Optional secret for GCS/S3
-                if (task.getPublicKey() != null && task.getSecretKey() != null) {
+                if (task.getPublicKey().isPresent() && task.getSecretKey().isPresent()) {
                     if ("GCS".equalsIgnoreCase(task.getStorageType())) {
                         st.execute(String.format(Locale.ROOT,
                                 "CREATE SECRET (TYPE gcs, KEY_ID '%s', SECRET '%s');",
-                                task.getPublicKey(), task.getSecretKey()));
+                                task.getPublicKey().get(), task.getSecretKey().get()));
                     } else if ("S3".equalsIgnoreCase(task.getStorageType())) {
                         st.execute(String.format(Locale.ROOT,
                                 "CREATE SECRET (TYPE s3, KEY_ID '%s', SECRET '%s', REGION '%s');",
-                                task.getPublicKey(), task.getSecretKey(), task.getRegion()));
+                                task.getPublicKey().get(), task.getSecretKey().get(), task.getRegion().orElse("")));
                     }
                 }
             }
@@ -96,8 +102,8 @@ class DucklakeConnector {
     }
 
     void insertFromParquet(Path parquetFile, String schema, String table, Schema embulkSchema) {
-        List<String> tableCols = getTableColumns(schema, table);
-        String selectCols = SchemaMapper.toSelectColumnsSql(embulkSchema, tableCols);
+        List<TableColumn> tableCols = getTableColumnsWithTypes(schema, table);
+        String selectCols = SchemaMapper.toSelectColumnsSqlWithCasts(embulkSchema, tableCols);
         String sql = String.format(Locale.ROOT,
                 "INSERT INTO %s.%s.%s SELECT %s FROM '%s';",
                 catalogName, schema, table, selectCols, parquetFile.toUri().toString());
@@ -119,6 +125,23 @@ class DucklakeConnector {
         return cols;
     }
 
+    List<TableColumn> getTableColumnsWithTypes(String schema, String table) {
+        String pragma = String.format(Locale.ROOT,
+                "PRAGMA TABLE_INFO('%s.%s.%s');",
+                catalogName, schema, table);
+        List<TableColumn> cols = new ArrayList<>();
+        try (Statement st = conn.createStatement(); ResultSet rs = st.executeQuery(pragma)) {
+            while (rs.next()) {
+                String name = rs.getString(2);
+                String type = rs.getString(3); // declared type
+                cols.add(new TableColumn(name, type));
+            }
+        } catch (SQLException e) {
+            throw new RuntimeException("Failed to fetch table columns with types", e);
+        }
+        return cols;
+    }
+
     boolean tableExists(String schema, String table) {
         String sql = String.format(Locale.ROOT,
                 "SELECT COUNT(*) AS cnt FROM information_schema.tables WHERE table_schema = '%s' AND table_name = '%s';",
@@ -133,6 +156,11 @@ class DucklakeConnector {
         }
     }
 
+    static final class TableColumn {
+        final String name;
+        final String type;
+        TableColumn(String name, String type) { this.name = name; this.type = type; }
+    }
     void close() {
         try {
             if (conn != null) conn.close();

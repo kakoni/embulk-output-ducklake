@@ -66,8 +66,8 @@ class DucklakePageWriter implements TransactionalPageOutput {
         this.connector = new DucklakeConnector(task);
         this.connector.connect();
         // Prepare schema and table
-        String targetSchema = TargetNaming.resolveTargetSchema(task, schema);
-        String targetTable = TargetNaming.resolveTargetTable(schema);
+        String targetSchema = task.getTargetSchema().orElse(DefaultSchemas.defaultFor(task.getCatalogType()));
+        String targetTable = task.getTargetTable();
         this.connector.prepareSchema(targetSchema);
         this.connector.prepareOrEvolveTable(targetSchema, targetTable, schema);
         this.startTime = System.currentTimeMillis();
@@ -119,8 +119,8 @@ class DucklakePageWriter implements TransactionalPageOutput {
         Path file = tempFilePath();
         writeParquetBatch(file);
 
-        String targetSchema = TargetNaming.resolveTargetSchema(task, embulkSchema);
-        String targetTable = TargetNaming.resolveTargetTable(embulkSchema);
+        String targetSchema = task.getTargetSchema().orElse(DefaultSchemas.defaultFor(task.getCatalogType()));
+        String targetTable = task.getTargetTable();
         connector.insertFromParquet(file, targetSchema, targetTable, embulkSchema);
 
         try {

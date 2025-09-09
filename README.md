@@ -16,10 +16,10 @@ Status: prototype — append-only. Upsert/merge and partitions in next iteration
 - `meta_schema` (string, optional)
 - `data_path` (string, required) — storage path (GCS/S3/local)
 - `storage_type` (string, default: `local`) — `GCS|S3|local`
+- `target_schema` (string, optional) — target schema in Ducklake. Defaults by catalog_type: postgres→public, sqlite/duckdb→main.
+- `target_table` (string, required) — target table in Ducklake
 - `public_key`, `secret_key` (strings, optional) — for GCS/S3
 - `region` (string, required for S3 when keys provided)
-- `default_target_schema` (string, optional)
-- `target_schema_prefix` (string, optional)
 - `temp_file_dir` (string, default: `temp_files/`)
 - `max_batch_size` (int, default: 10000)
 - `ducklake_max_retry_count` (int, default: 100)
@@ -33,7 +33,8 @@ out: {
   catalog_url: file:/path/to/ducklake_catalog.sqlite,
   data_path: file:/path/to/data/root,
   storage_type: local,
-  default_target_schema: public,
+  # target_schema: main,  # optional for sqlite/duckdb (defaults to main)
+  target_table: embulk_output,
   temp_file_dir: ./temp_files,
   max_batch_size: 10000
 }
